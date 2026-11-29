@@ -19,3 +19,10 @@ pnpm-debug.log*
 *.swp
 .vscode/*
 !.vscode/extensions.json
+
+.venv/
+data/raw_dataset/
+storage/uploads/
+.env
+__pycache__/
+.DS_Store
