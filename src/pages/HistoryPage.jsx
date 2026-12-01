@@ -12,6 +12,9 @@ function StatusBadge({ status }) {
   if (status === 'partially_rejected') {
     return <span className="badge badge-partial">Partially Verified</span>;
   }
+  if (status === 'pending') {
+    return <span className="badge">Pending</span>;
+  }
   return <span className="badge badge-rejected">Rejected</span>;
 }
 
