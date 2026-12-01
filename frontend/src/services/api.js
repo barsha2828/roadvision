@@ -143,9 +143,39 @@ export function findNearbyReport(latitude, longitude, existingReports, radiusMet
   return null;
 }
 
-export async function checkDuplicateLocation(latitude, longitude) {
-  const reports = await fetchReports();
-  return findNearbyReport(latitude, longitude, reports, 60);
+export async function checkDuplicateLocation(latitude, longitude, classCodes = []) {
+  if (USE_MOCK_API) {
+    const reports = await fetchReports();
+    return findNearbyReport(latitude, longitude, reports, 60);
+  }
+
+  const uniqueClasses = [...new Set(classCodes)].slice(0, 4);
+  const response = await fetch(`${API_BASE_URL}/api/reports/check-duplicate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      latitude: Number(latitude),
+      longitude: Number(longitude),
+      class_codes: uniqueClasses,
+    }),
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const data = await response.json();
+  if (!data.is_potential_duplicate) {
+    return null;
+  }
+
+  return {
+    report: {
+      id: data.duplicate_of_id,
+      address_label: data.address_label || 'Nearby Road Report',
+    },
+    distanceMeters: Math.round(data.distance_meters ?? 0),
+  };
 }
 
 export async function submitReport(payload) {

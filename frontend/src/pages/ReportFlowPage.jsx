@@ -67,7 +67,11 @@ export default function ReportFlowPage() {
   useEffect(() => {
     if (step !== 3) return;
     let active = true;
-    checkDuplicateLocation(latitude, longitude)
+    const confirmedCodes = detections
+      .filter((d) => (d.confidence || 0) * 100 >= minConfidence && d.verification_status === 'confirmed')
+      .map((d) => d.class_code);
+
+    checkDuplicateLocation(latitude, longitude, confirmedCodes)
       .then((match) => {
         if (active) setDuplicateMatch(match);
       })
@@ -77,7 +81,7 @@ export default function ReportFlowPage() {
     return () => {
       active = false;
     };
-  }, [step, latitude, longitude]);
+  }, [step, latitude, longitude, detections, minConfidence]);
 
   const visibleDetections = useMemo(
     () => detections.filter((d) => (d.confidence || 0) * 100 >= minConfidence),
