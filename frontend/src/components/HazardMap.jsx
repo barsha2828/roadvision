@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
-import { getDamageMeta } from '../constants/damageTypes';
+import { LocateFixed } from 'lucide-react';
+import { DAMAGE_CLASS_LIST, getDamageMeta } from '../constants/damageTypes';
 
 function getPrimaryDamage(report) {
   const confirmed = (report.detections || []).filter(
@@ -17,13 +18,27 @@ function escapeHtml(text = '') {
     .replace(/"/g, '&quot;');
 }
 
-// Modular Leaflet + OpenStreetMap component.
-// Member 4 can swap or extend this with PostGIS cluster layers later.
+// Modular Leaflet + OpenStreetMap component (Member 4 integration layer).
+// Displays damage markers, 60m duplicate-check radius circle on selection, and class legend.
 export default function HazardMap({ reports = [], selectedReportId = null, onSelectReport }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
+  const radiusGroupRef = useRef(null);
   const markerByIdRef = useRef({});
+  const boundsRef = useRef([]);
+
+  const classTotals = useMemo(() => {
+    const counts = { D00: 0, D10: 0, D20: 0, D40: 0 };
+    reports.forEach((rep) => {
+      (rep.detections || []).forEach((d) => {
+        if (d.verification_status !== 'rejected' && counts[d.class_code] !== undefined) {
+          counts[d.class_code] += 1;
+        }
+      });
+    });
+    return counts;
+  }, [reports]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -34,13 +49,16 @@ export default function HazardMap({ reports = [], selectedReportId = null, onSel
       maxZoom: 19,
     }).addTo(map);
 
+    const radiusGroup = L.layerGroup().addTo(map);
     const layerGroup = L.layerGroup().addTo(map);
     mapRef.current = map;
+    radiusGroupRef.current = radiusGroup;
     layerGroupRef.current = layerGroup;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      radiusGroupRef.current = null;
       layerGroupRef.current = null;
     };
   }, []);
@@ -48,9 +66,11 @@ export default function HazardMap({ reports = [], selectedReportId = null, onSel
   useEffect(() => {
     const map = mapRef.current;
     const layerGroup = layerGroupRef.current;
-    if (!map || !layerGroup) return;
+    const radiusGroup = radiusGroupRef.current;
+    if (!map || !layerGroup || !radiusGroup) return;
 
     layerGroup.clearLayers();
+    radiusGroup.clearLayers();
     markerByIdRef.current = {};
 
     const bounds = [];
@@ -115,19 +135,106 @@ export default function HazardMap({ reports = [], selectedReportId = null, onSel
       bounds.push([report.latitude, report.longitude]);
     });
 
+    boundsRef.current = bounds;
     if (bounds.length > 0 && !selectedReportId) {
       map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
     }
   }, [reports, selectedReportId, onSelectReport]);
 
   useEffect(() => {
-    if (!selectedReportId || !mapRef.current) return;
+    const map = mapRef.current;
+    const radiusGroup = radiusGroupRef.current;
+    if (!map || !radiusGroup) return;
+
+    radiusGroup.clearLayers();
+    if (!selectedReportId) return;
+
     const marker = markerByIdRef.current[selectedReportId];
     if (marker) {
-      mapRef.current.setView(marker.getLatLng(), 16, { animate: true });
+      const latLng = marker.getLatLng();
+      L.circle(latLng, {
+        radius: 60,
+        color: '#f59e0b',
+        weight: 1.5,
+        dashArray: '5 5',
+        fillColor: '#f59e0b',
+        fillOpacity: 0.14,
+      }).addTo(radiusGroup);
+      map.setView(latLng, 16, { animate: true });
       marker.openPopup();
     }
   }, [selectedReportId]);
 
-  return <div ref={containerRef} className="leaflet-box" />;
+  function handleFitAll() {
+    if (mapRef.current && boundsRef.current.length > 0) {
+      mapRef.current.fitBounds(boundsRef.current, { padding: [45, 45], maxZoom: 15 });
+    }
+  }
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <div ref={containerRef} className="leaflet-box" />
+
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={handleFitAll}
+        style={{
+          position: 'absolute',
+          top: 12,
+          right: 12,
+          zIndex: 500,
+          boxShadow: 'var(--shadow-md)',
+        }}
+      >
+        <LocateFixed size={14} />
+        <span>Fit All ({reports.length})</span>
+      </button>
+
+      <div
+        className="card"
+        style={{
+          position: 'absolute',
+          bottom: 22,
+          right: 12,
+          zIndex: 500,
+          padding: '10px 12px',
+          fontSize: '0.75rem',
+          boxShadow: 'var(--shadow-md)',
+          minWidth: 165,
+        }}
+      >
+        <div style={{ fontWeight: 700, marginBottom: 6 }}>Map Legend</div>
+        {DAMAGE_CLASS_LIST.map((c) => (
+          <div
+            key={c.code}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              lineHeight: 1.65,
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: '50%',
+                  background: c.color,
+                  display: 'inline-block',
+                }}
+              />
+              {c.code} · {c.shortName}
+            </span>
+            <strong className="mono">{classTotals[c.code] || 0}</strong>
+          </div>
+        ))}
+        <div style={{ marginTop: 4, fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+          Dashed ring = 60m duplicate zone
+        </div>
+      </div>
+    </div>
+  );
 }
