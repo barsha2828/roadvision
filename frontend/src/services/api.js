@@ -1,9 +1,12 @@
 import { INITIAL_SAMPLE_REPORTS, SAMPLE_ROAD_IMAGES } from '../data/mockData';
 import { getDamageMeta } from '../constants/damageTypes';
+import { ownerHeaders } from './owner';
 
 const STORAGE_KEY = 'roadvision_reports_v1';
 const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+// Sample-data mode only: the live server decides this from its own PHOTO_MIN_CONFIDENCE setting.
+const SAMPLE_PHOTO_MIN_CONFIDENCE = 0.45;
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,6 +43,11 @@ function writeStoredReports(reports) {
   } catch {
     // Ignore storage quota errors in mock mode
   }
+}
+
+// Keeps the HTTP status on the thrown error so screens can word it; messages are unchanged.
+function requestError(message, status) {
+  return Object.assign(new Error(message), { status });
 }
 
 function normalizeBbox(bbox, imageWidth, imageHeight) {
@@ -116,7 +124,7 @@ export async function runDetection(file, sampleId = null) {
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(errText || `Detection request failed (${response.status})`);
+    throw requestError(errText || `Detection request failed (${response.status})`, response.status);
   }
 
   const data = await response.json();
@@ -221,7 +229,7 @@ export async function submitReport(payload) {
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(errText || `Failed to submit report (${response.status})`);
+    throw requestError(errText || `Failed to submit report (${response.status})`, response.status);
   }
 
   return response.json();
@@ -238,13 +246,16 @@ export async function fetchReports(filters = {}) {
     if (filters.classCode && filters.classCode !== 'ALL') {
       params.append('class_code', filters.classCode);
     }
+    if (filters.source && filters.source !== 'ALL') {
+      params.append('source', filters.source);
+    }
     if (filters.status && filters.status !== 'ALL') {
       params.append('status', filters.status);
     }
     const query = params.toString() ? `?${params.toString()}` : '';
-    const response = await fetch(`${API_BASE_URL}/api/reports${query}`);
+    const response = await fetch(`${API_BASE_URL}/api/reports${query}`, { headers: ownerHeaders() });
     if (!response.ok) {
-      throw new Error(`Failed to load reports (${response.status})`);
+      throw requestError(`Failed to load reports (${response.status})`, response.status);
     }
     const data = await response.json();
     reports = Array.isArray(data) ? data : data.reports || [];
@@ -252,6 +263,9 @@ export async function fetchReports(filters = {}) {
 
   return reports.filter((rep) => {
     if (filters.status && filters.status !== 'ALL' && rep.status !== filters.status) {
+      return false;
+    }
+    if (filters.source && filters.source !== 'ALL' && (rep.source || 'legacy') !== filters.source) {
       return false;
     }
     if (filters.classCode && filters.classCode !== 'ALL') {
@@ -279,13 +293,70 @@ export async function deleteReport(reportId) {
 
   const response = await fetch(`${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}`, {
     method: 'DELETE',
+    headers: ownerHeaders(),
   });
   if (!response.ok) {
-    throw new Error(`Failed to delete report (${response.status})`);
+    throw requestError(`Failed to delete report (${response.status})`, response.status);
   }
   return fetchReports();
 }
 
 export function isMockMode() {
   return USE_MOCK_API;
+}
+
+/** What the server saves automatically, so screens can state the real thresholds. Resolves to null if unavailable. */
+export async function fetchConfig() {
+  if (USE_MOCK_API) return { photo_min_confidence: SAMPLE_PHOTO_MIN_CONFIDENCE };
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/config`);
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save an analysed photo as a report with no review step. Resolves to
+ * `{ saved: true, report }` or `{ saved: false, reason, best_confidence, min_confidence }`.
+ */
+export async function submitAutoReport(payload, { detections = [], imageUrl = '' } = {}) {
+  if (USE_MOCK_API) {
+    await delay(650);
+    const kept = detections.filter((d) => (d.confidence || 0) >= SAMPLE_PHOTO_MIN_CONFIDENCE);
+    if (!kept.length) {
+      const best = Math.max(0, ...detections.map((d) => d.confidence || 0));
+      return { saved: false, reason: detections.length ? 'below_threshold' : 'no_damage_found', best_confidence: best, min_confidence: SAMPLE_PHOTO_MIN_CONFIDENCE, report: null };
+    }
+    const existing = readStoredReports();
+    const nearby = findNearbyReport(payload.latitude, payload.longitude, existing, 60);
+    const report = {
+      id: `RV-${1001 + existing.length}`,
+      image_url: imageUrl,
+      latitude: Number(payload.latitude),
+      longitude: Number(payload.longitude),
+      address_label: payload.address_label || '',
+      notes: payload.notes || '',
+      status: 'auto_detected',
+      source: 'photo',
+      owned: true,
+      is_potential_duplicate: Boolean(nearby),
+      duplicate_of_id: nearby ? nearby.report.id : null,
+      created_at: payload.timestamp || new Date().toISOString(),
+      detections: kept.map(({ muted, ...d }) => d),
+    };
+    writeStoredReports([report, ...existing]);
+    return { saved: true, report };
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/reports/auto`, {
+    method: 'POST',
+    headers: ownerHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw requestError(errText || `Failed to save report (${response.status})`, response.status);
+  }
+  return response.json();
 }

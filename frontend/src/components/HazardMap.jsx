@@ -1,239 +1,259 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { LocateFixed } from 'lucide-react';
+import { List, LocateFixed, X } from 'lucide-react';
 import { DAMAGE_CLASS_LIST, getDamageMeta } from '../constants/damageTypes';
+import { coneMarkerSvg, coneStackSvg } from '../constants/coneMarker';
+import { clusterByPixel } from '../lib/cluster';
+import { createBaseMap, prefersReducedMotion } from '../lib/map';
+import { countByClass, primaryDamageCode, reportTitle } from '../lib/reports';
+import Button from './ui/Button';
+import { DamageMark } from './ui/Damage';
 
-function getPrimaryDamage(report) {
-  const confirmed = (report.detections || []).filter(
-    (d) => d.verification_status !== 'rejected'
-  );
-  return confirmed[0] || (report.detections || [])[0] || null;
+const CLUSTER_RADIUS = 46;
+const FOCUS_ZOOM = 16;
+const FIT = { padding: [56, 56], maxZoom: 15 };
+const RING_METRES = 60;
+
+const isPlaced = (report) => Number.isFinite(report?.latitude) && Number.isFinite(report?.longitude);
+const position = (report) => [report.latitude, report.longitude];
+
+function addMarker(layer, latlng, icon, label, onActivate, options) {
+  const marker = L.marker(latlng, { icon, title: label, ...options }).addTo(layer);
+  marker.getElement()?.setAttribute('aria-label', label);
+  marker.on('click', onActivate);
+  marker.on('keydown', (e) => {
+    if (e.originalEvent.key !== 'Enter' && e.originalEvent.key !== ' ') return;
+    e.originalEvent.preventDefault();
+    onActivate();
+  });
+  return marker;
 }
 
-function escapeHtml(text = '') {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function reportIcon(report, selected) {
+  const code = primaryDamageCode(report);
+  const size = selected ? 62 : 50;
+  return L.divIcon({
+    className: `hz-marker hz-cone ${selected ? 'is-selected' : ''}`,
+    html: coneMarkerSvg(code, getDamageMeta(code).color),
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size - 4], // the cone's base sits on the exact spot
+  });
 }
 
-// Modular Leaflet + OpenStreetMap component (Member 4 integration layer).
-// Displays damage markers, 60m duplicate-check radius circle on selection, and class legend.
-export default function HazardMap({ reports = [], selectedReportId = null, onSelectReport }) {
+function clusterIcon(count) {
+  return L.divIcon({ className: 'hz-cluster hz-stack', html: coneStackSvg(count), iconSize: [60, 52], iconAnchor: [30, 46] });
+}
+
+/**
+ * Report markers on OpenStreetMap. Markers that would overlap are merged into a numbered circle;
+ * the selected report is always drawn on its own, with a 60 m ring around it.
+ */
+function plateIcon(text, kind) {
+  return L.divIcon({
+    className: `route-plate is-${kind}`,
+    html: `<svg viewBox="0 0 60 40" aria-hidden="true"><rect x="2" y="2" width="56" height="36" rx="7" fill="#1f2023"/><rect x="5" y="5" width="50" height="30" rx="5" fill="#fff"/><text x="30" y="26" text-anchor="middle" font-size="17" font-weight="800" fill="#1f2023" font-family="inherit">${text}</text></svg>`,
+    iconSize: [54, 36],
+    iconAnchor: [27, 18],
+  });
+}
+
+function scrubIcon() {
+  return L.divIcon({ className: 'route-scrub', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
+}
+
+/**
+ * Report markers on OpenStreetMap. Markers that would overlap are merged into a cone stack with the real count;
+ * the selected report is always drawn on its own, with a 60 m ring around it.
+ *
+ * `journeys` draws the person's own routes as roads: [{ id, latlngs, selected, startLabel, endLabel }].
+ * `scrubAt` places a marker on the selected route.
+ */
+export default function HazardMap({ reports = [], selectedReportId = null, onSelectReport, onSelectGroup, journeys = [], onSelectJourney, scrubAt = null, highlightIds = null }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
-  const layerGroupRef = useRef(null);
-  const radiusGroupRef = useRef(null);
-  const markerByIdRef = useRef({});
-  const boundsRef = useRef([]);
+  const markersRef = useRef(null);
+  const ringRef = useRef(null);
+  const routesRef = useRef(null);
+  const scrubRef = useRef(null);
+  const [legendOpen, setLegendOpen] = useState(false);
 
-  const classTotals = useMemo(() => {
-    const counts = { D00: 0, D10: 0, D20: 0, D40: 0 };
-    reports.forEach((rep) => {
-      (rep.detections || []).forEach((d) => {
-        if (d.verification_status !== 'rejected' && counts[d.class_code] !== undefined) {
-          counts[d.class_code] += 1;
-        }
+  const placed = useMemo(() => reports.filter(isPlaced), [reports]);
+  const totals = useMemo(() => countByClass(reports), [reports]);
+  const selected = placed.find((r) => r.id === selectedReportId) || null;
+  const unclassified = placed.some((r) => !primaryDamageCode(r));
+  const fitKey = placed.map((r) => r.id).join('|');
+
+  // Leaflet callbacks outlive renders, so they read the latest values from here.
+  const latest = useRef({});
+  latest.current = { placed, selected, onSelectReport, onSelectGroup, highlightIds };
+
+  function fitAll() {
+    const points = latest.current.placed.map(position);
+    if (points.length) mapRef.current?.fitBounds(points, { ...FIT, animate: false });
+  }
+
+  function draw() {
+    const map = mapRef.current;
+    const layer = markersRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    const { placed: all, selected: chosen } = latest.current;
+    const zoom = map.getZoom();
+    const items = all
+      .filter((r) => r.id !== chosen?.id)
+      .map((report) => {
+        const point = map.project(position(report), zoom);
+        return { x: point.x, y: point.y, report };
+      });
+
+    const select = (report) => () => latest.current.onSelectReport?.(report.id);
+
+    clusterByPixel(items, CLUSTER_RADIUS).forEach(({ members }) => {
+      if (members.length === 1) {
+        const { report } = members[0];
+        const label = `${reportTitle(report)}, ${getDamageMeta(primaryDamageCode(report)).name}`;
+        const marker = addMarker(layer, position(report), reportIcon(report, false), label, select(report));
+        if (latest.current.highlightIds?.has(report.id)) marker.getElement()?.classList.add('is-journey-hit');
+        return;
+      }
+      const group = members.map((m) => m.report);
+      const bounds = L.latLngBounds(group.map(position));
+      addMarker(layer, bounds.getCenter(), clusterIcon(group.length), `${group.length} reports here. Zoom in or list them.`, () => {
+        // If zooming further can't separate them, list them instead.
+        const target = Math.min(map.getBoundsZoom(bounds, false, L.point(112, 112)), map.getMaxZoom());
+        if (target > map.getZoom()) {
+          containerRef.current.focus({ preventScroll: true }); // the cluster is about to be redrawn
+          map.fitBounds(bounds, { padding: [56, 56], maxZoom: map.getMaxZoom(), animate: !prefersReducedMotion() });
+        } else latest.current.onSelectGroup?.(group.map((r) => r.id));
       });
     });
-    return counts;
-  }, [reports]);
 
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-
-    const map = L.map(containerRef.current).setView([12.96, 77.61], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    const radiusGroup = L.layerGroup().addTo(map);
-    const layerGroup = L.layerGroup().addTo(map);
-    mapRef.current = map;
-    radiusGroupRef.current = radiusGroup;
-    layerGroupRef.current = layerGroup;
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-      radiusGroupRef.current = null;
-      layerGroupRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const layerGroup = layerGroupRef.current;
-    const radiusGroup = radiusGroupRef.current;
-    if (!map || !layerGroup || !radiusGroup) return;
-
-    layerGroup.clearLayers();
-    radiusGroup.clearLayers();
-    markerByIdRef.current = {};
-
-    const bounds = [];
-
-    reports.forEach((report) => {
-      if (!Number.isFinite(report.latitude) || !Number.isFinite(report.longitude)) return;
-
-      const primary = getPrimaryDamage(report);
-      const meta = getDamageMeta(primary?.class_code);
-      const isSelected = report.id === selectedReportId;
-
-      const marker = L.circleMarker([report.latitude, report.longitude], {
-        radius: isSelected ? 12 : 9,
-        color: '#0f172a',
-        weight: isSelected ? 3 : 2,
-        fillColor: meta.color,
-        fillOpacity: 0.92,
-      });
-
-      const tagsHtml = (report.detections || [])
-        .filter((d) => d.verification_status !== 'rejected')
-        .map((d) => {
-          const dMeta = getDamageMeta(d.class_code);
-          return `<span style="display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700;background:${dMeta.color};color:#fff;margin-right:4px;">${escapeHtml(
-            d.class_code
-          )} (${Math.round((d.confidence || 0) * 100)}%)</span>`;
-        })
-        .join('');
-
-      const dupNotice = report.is_potential_duplicate
-        ? `<div style="margin-top:6px;font-size:11px;color:#92400e;background:#fef3c7;padding:3px 6px;border-radius:4px;">Possible duplicate of ${escapeHtml(
-            report.duplicate_of_id || 'nearby report'
-          )}</div>`
-        : '';
-
-      marker.bindPopup(`
-        <div style="min-width:210px;font-family:Inter,sans-serif;">
-          <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${escapeHtml(
-            report.id
-          )} · ${escapeHtml(report.address_label || 'Road Location')}</div>
-          <div style="margin-bottom:6px;">${tagsHtml || 'No confirmed classes'}</div>
-          ${
-            report.notes
-              ? `<p style="margin:0 0 6px;font-size:12px;color:#475569;">${escapeHtml(
-                  report.notes
-                )}</p>`
-              : ''
-          }
-          <div style="font-size:11px;color:#64748b;font-family:monospace;">
-            ${report.latitude.toFixed(5)}, ${report.longitude.toFixed(5)}
-          </div>
-          ${dupNotice}
-        </div>
-      `);
-
-      marker.on('click', () => {
-        if (onSelectReport) onSelectReport(report.id);
-      });
-
-      marker.addTo(layerGroup);
-      markerByIdRef.current[report.id] = marker;
-      bounds.push([report.latitude, report.longitude]);
-    });
-
-    boundsRef.current = bounds;
-    if (bounds.length > 0 && !selectedReportId) {
-      map.fitBounds(bounds, { padding: [45, 45], maxZoom: 15 });
-    }
-  }, [reports, selectedReportId, onSelectReport]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    const radiusGroup = radiusGroupRef.current;
-    if (!map || !radiusGroup) return;
-
-    radiusGroup.clearLayers();
-    if (!selectedReportId) return;
-
-    const marker = markerByIdRef.current[selectedReportId];
-    if (marker) {
-      const latLng = marker.getLatLng();
-      L.circle(latLng, {
-        radius: 60,
-        color: '#f59e0b',
-        weight: 1.5,
-        dashArray: '5 5',
-        fillColor: '#f59e0b',
-        fillOpacity: 0.14,
-      }).addTo(radiusGroup);
-      map.setView(latLng, 16, { animate: true });
-      marker.openPopup();
-    }
-  }, [selectedReportId]);
-
-  function handleFitAll() {
-    if (mapRef.current && boundsRef.current.length > 0) {
-      mapRef.current.fitBounds(boundsRef.current, { padding: [45, 45], maxZoom: 15 });
+    if (chosen) {
+      addMarker(layer, position(chosen), reportIcon(chosen, true), `Selected: ${reportTitle(chosen)}`, select(chosen), { zIndexOffset: 1000 });
     }
   }
 
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
+
+  useEffect(() => {
+    const map = createBaseMap(containerRef.current, [12.96, 77.61], 13, (m) => {
+      if (latest.current.selected) m.panTo(position(latest.current.selected), { animate: false });
+    });
+    routesRef.current = L.layerGroup().addTo(map);
+    ringRef.current = L.layerGroup().addTo(map);
+    markersRef.current = L.layerGroup().addTo(map);
+    map.on('zoomend', () => drawRef.current());
+    mapRef.current = map;
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Frame everything when the set of results changes, unless one report is being looked at.
+  useEffect(() => {
+    if (!latest.current.selected) fitAll();
+  }, [fitKey]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    ringRef.current.clearLayers();
+    if (!selected) return;
+    const target = position(selected);
+    L.circle(target, { radius: RING_METRES, className: 'hz-ring', interactive: false }).addTo(ringRef.current);
+    map.setView(target, Math.max(map.getZoom(), FOCUS_ZOOM), { animate: false });
+  }, [selected?.id, selected?.latitude, selected?.longitude]);
+
+  useEffect(() => {
+    drawRef.current();
+  }, [placed, selected?.id, highlightIds]);
+
+  // Journeys: asphalt casing, thin white dashed centre line. Only the selected one is fitted and animated.
+  const routeKey = journeys.map((j) => `${j.id}:${j.selected ? 1 : 0}:${j.latlngs.length}`).join('|');
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = routesRef.current;
+    if (!map || !layer) return;
+    layer.clearLayers();
+    journeys.forEach((journey) => {
+      if (journey.latlngs.length < 2) return;
+      const group = L.layerGroup().addTo(layer);
+      const faint = !journey.selected && journeys.some((j) => j.selected);
+      L.polyline(journey.latlngs, { color: '#1b1d21', weight: journey.selected ? 11 : 8, opacity: faint ? 0.45 : 0.92, lineCap: 'round', lineJoin: 'round', className: 'route-casing', interactive: Boolean(onSelectJourney) })
+        .on('click', () => onSelectJourney?.(journey.id))
+        .addTo(group);
+      L.polyline(journey.latlngs, {
+        color: '#ffffff',
+        weight: journey.selected ? 2.5 : 2,
+        opacity: faint ? 0.5 : 1,
+        dashArray: '9 11',
+        lineCap: 'butt',
+        className: `route-dash ${journey.selected ? 'is-selected' : ''}`,
+        interactive: false,
+      }).addTo(group);
+      if (journey.selected) {
+        L.marker(journey.latlngs[0], { icon: plateIcon(journey.startLabel ?? 'Start', 'start'), keyboard: false, interactive: false, zIndexOffset: 400 }).addTo(group);
+        L.marker(journey.latlngs[journey.latlngs.length - 1], { icon: plateIcon(journey.endLabel ?? 'End', 'end'), keyboard: false, interactive: false, zIndexOffset: 400 }).addTo(group);
+      }
+    });
+    const chosen = journeys.find((j) => j.selected);
+    if (chosen && chosen.latlngs.length > 1) map.fitBounds(L.latLngBounds(chosen.latlngs), { padding: [48, 48], maxZoom: 17, animate: false });
+  }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    scrubRef.current?.remove();
+    scrubRef.current = null;
+    if (scrubAt) scrubRef.current = L.marker(scrubAt, { icon: scrubIcon(), keyboard: false, interactive: false, zIndexOffset: 900 }).addTo(map);
+  }, [scrubAt?.[0], scrubAt?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <div style={{ position: 'relative' }}>
-      <div ref={containerRef} className="leaflet-box" />
+    <div className="hazard-map">
+      <div ref={containerRef} className="hazard-canvas" role="region" aria-label="Map of road damage reports" />
 
-      <button
-        type="button"
-        className="btn btn-secondary btn-sm"
-        onClick={handleFitAll}
-        style={{
-          position: 'absolute',
-          top: 12,
-          right: 12,
-          zIndex: 500,
-          boxShadow: 'var(--shadow-md)',
-        }}
-      >
-        <LocateFixed size={14} />
-        <span>Fit All ({reports.length})</span>
-      </button>
-
-      <div
-        className="card"
-        style={{
-          position: 'absolute',
-          bottom: 22,
-          right: 12,
-          zIndex: 500,
-          padding: '10px 12px',
-          fontSize: '0.75rem',
-          boxShadow: 'var(--shadow-md)',
-          minWidth: 165,
-        }}
-      >
-        <div style={{ fontWeight: 700, marginBottom: 6 }}>Map Legend</div>
-        {DAMAGE_CLASS_LIST.map((c) => (
-          <div
-            key={c.code}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              lineHeight: 1.65,
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: '50%',
-                  background: c.color,
-                  display: 'inline-block',
-                }}
-              />
-              {c.code} · {c.shortName}
-            </span>
-            <strong className="mono">{classTotals[c.code] || 0}</strong>
+      <div className="map-tools">
+        <Button icon={LocateFixed} onClick={fitAll} disabled={!placed.length}>
+          Fit all ({placed.length})
+        </Button>
+        <Button icon={legendOpen ? X : List} onClick={() => setLegendOpen((open) => !open)} aria-expanded={legendOpen} aria-controls="map-legend">
+          Legend
+        </Button>
+        {legendOpen && (
+          <div className="legend" id="map-legend">
+            <ul>
+              {DAMAGE_CLASS_LIST.map((item) => (
+                <li key={item.code}>
+                  <DamageMark code={item.code} size={20} />
+                  <span>{item.shortName}</span>
+                  <b>
+                    {totals[item.code]}
+                    <span className="sr-only"> {totals[item.code] === 1 ? 'detection' : 'detections'}</span>
+                  </b>
+                </li>
+              ))}
+              {unclassified && (
+                <li>
+                  <DamageMark code="UNK" size={20} />
+                  <span>No damage recorded</span>
+                </li>
+              )}
+              <li>
+                <span className="legend-cluster" aria-hidden="true">
+                  3
+                </span>
+                <span>Several reports</span>
+              </li>
+              <li>
+                <span className="legend-ring" aria-hidden="true" />
+                <span>{RING_METRES} m around selection</span>
+              </li>
+            </ul>
+            <p className="muted">A marker's shape shows the report's main damage.</p>
           </div>
-        ))}
-        <div style={{ marginTop: 4, fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-          Dashed ring = 60m duplicate zone
-        </div>
+        )}
       </div>
     </div>
   );
