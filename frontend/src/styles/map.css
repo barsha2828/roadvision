@@ -1,0 +1,633 @@
+/* Page layout: phone is a column; the sheet takes space from the map rather than covering it. */
+.mapx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'head' 'summary' 'body' 'detail';
+  height: calc(100dvh - var(--header-h) - var(--tabbar-h));
+  min-height: 24rem;
+}
+
+.mapx-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--gutter) var(--space-1);
+}
+
+.mapx-head h1 {
+  font-size: var(--text-xl);
+}
+
+.mapx-switches {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.mapx-summary {
+  grid-area: summary;
+  padding: 0 var(--gutter) var(--space-1);
+}
+
+.mapx-list {
+  position: relative;
+  grid-area: body;
+  z-index: var(--z-map-ui);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-2);
+  border-top: var(--border-width) solid var(--line);
+  background: var(--page);
+}
+
+.mapx[data-view='map'] .mapx-list {
+  display: none;
+}
+
+.mapx[data-view='list'] .mapx-stage {
+  visibility: hidden;
+}
+
+.mapx-stage {
+  grid-area: body;
+  position: relative;
+  min-height: 0;
+  border-top: var(--border-width) solid var(--line);
+}
+
+.mapx-overlay {
+  position: absolute;
+  z-index: var(--z-map-ui);
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+/* The legend has the map's bottom to itself while it is open. */
+.mapx-stage:has(.legend) .mapx-overlay {
+  display: none;
+}
+
+.mapx-notice {
+  padding: var(--space-3) var(--space-1);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.map-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.map-filters fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.map-filters legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+/* Detail panel / sheet */
+.map-detail {
+  grid-area: detail;
+  z-index: var(--z-map-ui);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: min(52dvh, 30rem);
+  border-top: var(--border-width) solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  animation: rise var(--motion-base) var(--ease);
+}
+
+/* While a sheet is open on a phone the toolbar steps aside; the page heading stays for screen readers. */
+.mapx.has-detail .mapx-summary,
+.mapx.has-detail .mapx-switches {
+  display: none;
+}
+
+.mapx.has-detail .mapx-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.map-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+}
+
+.map-detail-head h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  margin-top: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.map-detail-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.map-detail-body > * {
+  flex-shrink: 0;
+}
+
+.map-detail-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.map-detail-foot {
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--line);
+}
+
+@media (min-width: 900px) {
+  .mapx {
+    grid-template-columns: 24rem minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'head stage'
+      'filters stage'
+      'summary stage'
+      'list stage';
+    min-height: 34rem;
+  }
+
+  .mapx-head,
+  .mapx-filters,
+  .mapx-summary,
+  .mapx-list {
+    border-right: var(--border-width) solid var(--line);
+    background: var(--page);
+  }
+
+  .mapx-head {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+
+  .mapx-head h1 {
+    font-size: var(--text-2xl);
+  }
+
+  .mapx-filters {
+    grid-area: filters;
+    padding: 0 var(--space-4) var(--space-1);
+  }
+
+  .mapx-filters .map-filters {
+    gap: var(--space-2);
+  }
+
+  .mapx-filters .chips {
+    gap: var(--space-1) var(--space-1);
+  }
+
+  .mapx-filters .chip {
+    gap: var(--space-1);
+    padding-inline: var(--space-3);
+  }
+
+  .mapx-filters .field {
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .mapx-filters .field .control-wrap {
+    flex: 1;
+  }
+
+  .mapx-summary {
+    padding: var(--space-1) var(--space-4);
+    border-top: var(--border-width) solid var(--line);
+  }
+
+  .mapx-list {
+    grid-area: list;
+    z-index: auto;
+    padding: 0 var(--space-2);
+  }
+
+  .mapx-stage {
+    grid-area: stage;
+    border-top: 0;
+  }
+
+  /* Below three columns, details take the list's place. */
+  .map-detail {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    height: auto;
+    border: 0;
+    border-right: var(--border-width) solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+  }
+
+  .mapx.has-detail .mapx-summary,
+  .mapx.has-detail .mapx-filters,
+  .mapx.has-detail .mapx-list {
+    display: none;
+  }
+}
+
+/* Short windows: let the page scroll rather than squeeze the report list away. */
+@media (min-width: 900px) and (max-height: 759.98px) {
+  .mapx {
+    min-height: 42rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .mapx.has-detail {
+    grid-template-columns: 24rem minmax(0, 1fr) 24rem;
+    grid-template-areas:
+      'head stage detail'
+      'filters stage detail'
+      'summary stage detail'
+      'list stage detail';
+  }
+
+  .map-detail {
+    grid-area: detail;
+    border-right: 0;
+    border-left: var(--border-width) solid var(--line);
+  }
+
+  .mapx.has-detail .mapx-head {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .mapx.has-detail .mapx-summary,
+  .mapx.has-detail .mapx-filters {
+    display: flex;
+  }
+
+  .mapx.has-detail .mapx-filters {
+    display: block;
+  }
+
+  .mapx.has-detail .mapx-list {
+    display: block;
+  }
+}
+
+/* Short screens (landscape phones, high zoom): fit the window exactly and put details beside the map. */
+@media (max-width: 899.98px) and (max-height: 599.98px) {
+  .mapx {
+    min-height: 0;
+  }
+
+  .map-detail {
+    height: min(15rem, 62dvh);
+  }
+}
+
+@media (min-width: 560px) and (max-width: 899.98px) and (max-height: 599.98px) {
+  .mapx {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'head summary'
+      'body body';
+  }
+
+  .mapx-head {
+    justify-content: flex-start;
+    padding-block: var(--space-1);
+  }
+
+  .mapx-summary {
+    justify-content: flex-end;
+    padding-block: var(--space-1);
+  }
+
+  .mapx-summary p {
+    flex: 0 1 auto;
+  }
+
+  .mapx.has-detail {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'body detail';
+  }
+
+  .map-detail {
+    height: auto;
+    border-radius: 0;
+    border-left: var(--border-width) solid var(--line);
+  }
+}
+
+/* Map canvas and controls */
+.hazard-map {
+  position: absolute;
+  z-index: var(--z-map);
+  inset: 0;
+  isolation: isolate;
+}
+
+.hazard-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.leaflet-container {
+  background: var(--sunken);
+  font-family: var(--font-sans);
+}
+
+.leaflet-tile-pane {
+  filter: var(--map-filter);
+}
+
+.map-tools {
+  position: absolute;
+  z-index: 1000; /* above Leaflet's own panes, inside this isolated layer */
+  top: var(--space-3);
+  right: var(--space-3);
+  bottom: var(--space-6); /* keeps clear of the attribution line */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.map-tools > * {
+  pointer-events: auto;
+}
+
+.map-tools .btn {
+  box-shadow: var(--shadow-2);
+}
+
+.map-tools .btn:disabled {
+  opacity: 1;
+  color: var(--text-2);
+}
+
+.legend {
+  display: grid;
+  gap: var(--space-3);
+  width: 15rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+.legend ul {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.legend li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.legend-cluster {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.legend-ring {
+  width: 22px;
+  height: 22px;
+  margin-left: 1px;
+  border: 2px dashed var(--text);
+  border-radius: 50%;
+}
+
+.hz-marker,
+.hz-cluster {
+  display: grid;
+  place-items: center;
+}
+
+.hz-marker svg {
+  width: 32px;
+  height: 32px;
+  filter: var(--marker-shadow);
+  transition: transform var(--motion-fast);
+}
+
+.hz-marker:hover svg {
+  transform: scale(1.15);
+}
+
+.hz-marker.is-selected svg {
+  width: 48px;
+  height: 48px;
+}
+
+.hz-marker.is-selected .marker-outline {
+  stroke: var(--amber);
+  stroke-width: 3.5;
+}
+
+.hz-cluster span {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: 3px solid var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 28%, transparent), var(--shadow-2);
+}
+
+.hz-marker:focus-visible,
+.hz-cluster:focus-visible {
+  border-radius: 50%;
+}
+
+.hz-ring {
+  fill: var(--amber);
+  fill-opacity: 0.16;
+  stroke: var(--amber-text);
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+
+/* Leaflet chrome, themed and sized for touch */
+.leaflet-bar {
+  border: 0 !important;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-2) !important;
+}
+
+.leaflet-bar a,
+.leaflet-touch .leaflet-bar a {
+  width: var(--tap);
+  height: var(--tap);
+  line-height: var(--tap);
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-xl);
+}
+
+.leaflet-bar a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.leaflet-bar a.leaflet-disabled {
+  background: var(--sunken);
+  color: var(--text-2);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--text);
+}
+
+/* ---- Cone markers, cone stacks and road-styled routes ---- */
+.hz-cone svg,
+.hz-stack svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: var(--marker-shadow);
+}
+
+.hz-cone.is-selected svg {
+  filter: drop-shadow(0 0 0 transparent) drop-shadow(0 0 5px var(--amber)) drop-shadow(0 0 2px var(--amber));
+}
+
+.hz-cone.is-journey-hit::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 30px;
+  height: 10px;
+  margin-left: -15px;
+  border-radius: 50%;
+  background: var(--amber);
+  opacity: 0.6;
+  z-index: -1;
+}
+
+.route-casing {
+  cursor: pointer;
+}
+
+.route-dash.is-selected {
+  animation: route-flow 1.4s linear infinite;
+}
+
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-dash.is-selected {
+    animation: none;
+  }
+}
+
+.route-plate svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: var(--marker-shadow);
+}
+
+.route-scrub span {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px #1f2023, 0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+.layer-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+.layer-switch button {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+}
+.layer-switch button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}

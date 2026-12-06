@@ -1,0 +1,345 @@
+.skip-link {
+  position: fixed;
+  z-index: var(--z-toast);
+  left: var(--space-3);
+  top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: var(--on-ink);
+  opacity: 0;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.main {
+  min-height: calc(100dvh - var(--header-h));
+  padding-bottom: var(--tabbar-h);
+}
+
+.appbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  height: var(--header-h);
+  background: var(--surface);
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.appbar-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: 100%;
+  max-width: calc(var(--content-max) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  gap: var(--space-2);
+  min-height: var(--tap);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  flex-shrink: 0;
+}
+
+.brand-mark-ground {
+  fill: var(--photo-ink);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.brand-mark-edge {
+  stroke: var(--photo-paper);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.brand-mark-lane {
+  stroke: var(--amber);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.topnav {
+  display: none;
+  align-self: stretch;
+  gap: var(--space-1);
+}
+
+.topnav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.topnav-link:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.topnav-link.active {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+.topnav-link.active::after {
+  content: '';
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: 0;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 14px, transparent 14px 20px);
+}
+
+.topnav-link:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+.appbar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.mode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.mode-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--warn-text);
+}
+
+.mode.is-live .mode-dot {
+  background: var(--ok-solid);
+  border-color: var(--ok-solid);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.theme-toggle:hover {
+  background: var(--hover);
+}
+
+.theme-toggle:active {
+  background: var(--sunken);
+}
+
+.appbar-report {
+  display: none;
+}
+
+.appbar-report.active {
+  background: var(--sunken);
+  border-color: var(--text);
+}
+
+.tabbar {
+  position: fixed;
+  z-index: var(--z-header);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: var(--tabbar-h);
+  padding: 0 var(--space-1) env(safe-area-inset-bottom, 0px);
+  background: var(--surface);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  text-decoration: none;
+}
+
+.tab-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  transition: background-color var(--motion-fast);
+}
+
+.tab:active .tab-icon {
+  background: var(--sunken);
+}
+
+.tab.active {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+
+.tab.active::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  width: 40px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 11px, transparent 11px 15px, var(--amber) 15px 26px, transparent 26px 29px, var(--amber) 29px 40px);
+}
+
+.tab.active .tab-icon {
+  background: var(--sunken);
+}
+
+.tab-report {
+  color: var(--text);
+}
+
+.tab-report .tab-icon {
+  background: var(--amber);
+  color: var(--on-amber);
+}
+
+.tab-report:active .tab-icon {
+  background: var(--amber-press);
+}
+
+/* On the report screen the flow's own button is the primary action. */
+.tab-report.active .tab-icon {
+  background: var(--sunken);
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline-offset: calc(-1 * var(--focus-width));
+}
+
+@media (max-width: 359.98px) {
+  .theme-toggle span {
+    display: none;
+  }
+}
+
+@media (max-width: 899.98px) and (max-height: 500px) {
+  .tab {
+    flex-direction: row;
+    gap: var(--space-2);
+  }
+
+  .tab-icon {
+    width: 40px;
+  }
+}
+
+@media (min-width: 900px) {
+  .topnav {
+    display: flex;
+  }
+
+  .tabbar {
+    display: none;
+  }
+
+  .appbar-report {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1139.98px) {
+  .appbar-inner {
+    gap: var(--space-3);
+  }
+
+  .topnav-link {
+    padding: 0 var(--space-2);
+  }
+
+  .topnav-link svg,
+  .theme-toggle span[aria-hidden='true'] {
+    display: none;
+  }
+}
+
+/* Active item: a cat's-eye stud set into the road edge. */
+.topnav-link,
+.tab {
+  position: relative;
+}
+.topnav-link.active::after,
+.tab.active::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 20px;
+  height: 8px;
+  margin-left: -10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.topnav-link.active::after {
+  bottom: -9px;
+}
+.tab.active::before {
+  top: 2px;
+}
+.appbar-journey {
+  display: none;
+}
+@media (min-width: 900px) {
+  .appbar-journey {
+    display: inline-flex;
+  }
+}
+
+.appbar-journey,
+.appbar-report {
+  white-space: nowrap;
+}

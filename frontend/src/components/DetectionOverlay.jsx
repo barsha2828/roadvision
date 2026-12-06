@@ -1,88 +1,121 @@
+import { useEffect, useState } from 'react';
+import { ImageOff } from 'lucide-react';
 import { getDamageMeta } from '../constants/damageTypes';
+import { toPercent } from '../lib/format';
+import { DamageMark } from './ui/Damage';
 
+const clamp = (value) => Math.min(1, Math.max(0, value));
+
+/**
+ * Photo with detection boxes. The stage takes the photo's own aspect ratio, so the image fills it
+ * exactly and percentage-positioned boxes stay aligned at any size, including portrait photos
+ * (natural dimensions already reflect EXIF rotation).
+ */
 export default function DetectionOverlay({
   imageSrc,
+  imageSize,
   detections = [],
   highlightedId = null,
   showLabels = true,
   showRejected = true,
   onHoverDetection,
   onSelectDetection,
+  size = 'regular',
+  children,
 }) {
-  const visibleDetections = showRejected
-    ? detections
-    : detections.filter((d) => d.verification_status !== 'rejected');
+  const [loaded, setLoaded] = useState({ src: null, width: 0, height: 0, failed: false });
+
+  useEffect(() => {
+    setLoaded((prev) => (prev.src === imageSrc ? prev : { src: null, width: 0, height: 0, failed: false }));
+  }, [imageSrc]);
+
+  const current = loaded.src === imageSrc ? loaded : null;
+  const width = current?.width || imageSize?.width;
+  const height = current?.height || imageSize?.height;
+  const ratio = width && height ? width / height : 4 / 3;
+
+  if (current?.failed || !imageSrc) {
+    return (
+      <div className="stage-missing">
+        <ImageOff size={28} aria-hidden="true" />
+        <p>The photo for this report isn't available.</p>
+      </div>
+    );
+  }
+
+  const shown = detections
+    .map((detection, index) => ({ detection, number: index + 1 }))
+    .filter(({ detection }) => showRejected || detection.verification_status !== 'rejected')
+    // Larger boxes first, so smaller ones inside them stay clickable.
+    .sort((a, b) => area(b.detection.bbox) - area(a.detection.bbox));
 
   return (
-    <div className="overlay-stage">
-      <img src={imageSrc} alt="Uploaded road surface for damage analysis" />
-      <svg
-        className="overlay-svg"
-        viewBox="0 0 1000 1000"
-        preserveAspectRatio="none"
-        aria-label="Detected damage bounding boxes"
-      >
-        {visibleDetections.map((det) => {
-          const [x1, y1, x2, y2] = det.bbox || [0, 0, 0, 0];
-          const left = Math.max(0, x1 * 1000);
-          const top = Math.max(0, y1 * 1000);
-          const width = Math.max(10, (x2 - x1) * 1000);
-          const height = Math.max(10, (y2 - y1) * 1000);
-          const meta = getDamageMeta(det.class_code);
-          const isRejected = det.verification_status === 'rejected';
-          const isHighlighted = highlightedId === det.id;
-
-          const labelY = top > 44 ? top - 34 : top + 6;
-          const confidencePct = Math.round((det.confidence || 0) * 100);
-          const labelText = `${det.class_code} · ${confidencePct}%`;
-          const labelWidth = Math.max(135, labelText.length * 13);
-
-          return (
-            <g
-              key={det.id}
-              className="overlay-box-group"
-              opacity={isRejected ? 0.35 : 1}
-              onMouseEnter={() => onHoverDetection && onHoverDetection(det.id)}
-              onMouseLeave={() => onHoverDetection && onHoverDetection(null)}
-              onClick={() => onSelectDetection && onSelectDetection(det)}
-            >
-              <rect
-                x={left}
-                y={top}
-                width={width}
-                height={height}
-                fill={isRejected ? 'transparent' : meta.bgTint}
-                stroke={meta.color}
-                strokeWidth={isHighlighted ? 9 : 5}
-                strokeDasharray={isRejected ? '14 8' : undefined}
-                rx="8"
-              />
-              {showLabels && (
-                <>
-                  <rect
-                    x={left}
-                    y={labelY}
-                    width={labelWidth}
-                    height="30"
-                    rx="6"
-                    fill={meta.color}
-                  />
-                  <text
-                    x={left + 10}
-                    y={labelY + 21}
-                    fill="#ffffff"
-                    fontSize="18"
-                    fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {labelText}
-                  </text>
-                </>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+    <div className={`stage-frame stage-${size}`}>
+      <div className="stage" style={{ '--ratio': ratio }}>
+        <img
+          src={imageSrc}
+          alt="Road surface photo"
+          onLoad={(e) => setLoaded({ src: imageSrc, width: e.target.naturalWidth, height: e.target.naturalHeight, failed: false })}
+          onError={() => setLoaded({ src: imageSrc, width: 0, height: 0, failed: true })}
+        />
+        {current &&
+          shown.map(({ detection, number }) => {
+            const [x1, y1, x2, y2] = (detection.bbox || [0, 0, 0, 0]).map(clamp);
+            const meta = getDamageMeta(detection.class_code);
+            const rejected = detection.verification_status === 'rejected';
+            const muted = detection.muted === true;
+            const name = detection.class_name || meta.name;
+            const description = `Box ${number}: ${name}, ${toPercent(detection.confidence)}% confidence${rejected ? ', rejected' : ''}${muted ? ', below the save level' : ''}`;
+            const Box = onSelectDetection ? 'button' : 'div';
+            // A label is roughly 9% of the photo's width tall, so short wide photos need more headroom.
+            const room = Math.min(0.45, Math.max(0.1, 0.085 * ratio));
+            const labelPlace = y1 >= room ? '' : 1 - y2 >= room ? 'label-below' : 'label-inside';
+            const classes = [
+              'box',
+              rejected && 'is-rejected',
+              muted && 'is-muted',
+              highlightedId === detection.id && 'is-highlighted',
+              labelPlace,
+              (x1 + x2) / 2 > 0.55 && 'label-right',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            return (
+              <Box
+                key={detection.id}
+                className={classes}
+                style={{
+                  left: `${x1 * 100}%`,
+                  top: `${y1 * 100}%`,
+                  width: `${(x2 - x1) * 100}%`,
+                  height: `${(y2 - y1) * 100}%`,
+                  '--box': meta.boxColor,
+                }}
+                {...(onSelectDetection
+                  ? { type: 'button', onClick: () => onSelectDetection(detection), 'aria-label': `${description}. ${rejected ? 'Confirm' : 'Reject'} this box` }
+                  : { role: 'img', 'aria-label': description })}
+                onMouseEnter={() => onHoverDetection?.(detection.id)}
+                onMouseLeave={() => onHoverDetection?.(null)}
+                onFocus={() => onHoverDetection?.(detection.id)}
+                onBlur={() => onHoverDetection?.(null)}
+              >
+                {showLabels && (
+                  <span className="box-label" aria-hidden="true">
+                    <DamageMark code={detection.class_code} size={14} onPhoto />
+                    <b>{number}</b>
+                    <span className="box-label-name">{meta.shortName}</span>
+                    <span>{toPercent(detection.confidence)}%</span>
+                  </span>
+                )}
+              </Box>
+            );
+          })}
+        {children}
+      </div>
     </div>
   );
+}
+
+function area(bbox = [0, 0, 0, 0]) {
+  return (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]);
 }

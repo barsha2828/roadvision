@@ -1,0 +1,187 @@
+/*
+  Design tokens. Components must use these instead of literal colours or one-off spacing.
+  Breakpoints (media queries cannot read custom properties):
+    sm 600px  - large phone        md 900px - desktop navigation, side panels
+    lg 1200px - three-column map
+*/
+:root {
+  /* Type */
+  --font-sans: 'Overpass Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 3rem;
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 750;
+
+  /* Space */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Shape */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --border-width: 1px;
+  --focus-width: 3px;
+
+  /* Sizing */
+  --tap: 44px;
+  --tap-lg: 52px;
+  --header-h: 64px;
+  --tabbar-h: 0px;
+  --content-max: 1200px;
+  --reading-max: 40rem;
+  --gutter: var(--space-4);
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 280ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Layers. Dialogs use the browser top layer, which sits above all of these. */
+  --z-map: 0;
+  --z-map-ui: 10;
+  --z-sticky: 20;
+  --z-header: 100;
+  --z-toast: 400;
+
+  color-scheme: light;
+
+  --page: #faf8f4;
+  --surface: #ffffff;
+  --sunken: #f2eee7;
+  --hover: #f4f1ea;
+  --text: #1f2023;
+  --text-2: #5f6066;
+  --line: #e7e2d9;
+  --line-strong: #8a857b;
+  --amber: #f2a20c;
+  --amber-hover: #e39503;
+  --amber-press: #d28900;
+  --amber-text: #8a5300;
+  --on-amber: #1f2023;
+  --amber-wash: #fdf1d8;
+  --ink: #1f2023;
+  --ink-hover: #35363b;
+  --on-ink: #faf8f4;
+  --focus: #1f2023;
+
+  --ok-text: #1c6a43;
+  --ok-wash: #e4f1e8;
+  --ok-solid: #1c6a43;
+  --bad-text: #a3281d;
+  --bad-wash: #fbe9e6;
+  --bad-solid: #a3281d;
+  --on-solid: #ffffff;
+  --warn-text: #8a5300;
+  --warn-wash: #fdf1d8;
+  --info-text: #225a85;
+  --info-wash: #e6f0f7;
+
+  --dmg-d00: #a86200;
+  --dmg-d10: #1d63b4;
+  --dmg-d20: #7b3da3;
+  --dmg-d40: #bc3128;
+  --dmg-unknown: #5f6066;
+  --on-dmg: #ffffff;
+
+  /* Over photographs: independent of theme so labels read on any image. */
+  --photo-bg: #151619;
+  --photo-ink: #17181b;
+  --photo-paper: #ffffff;
+  --photo-scrim: rgb(17 18 21 / 0.62);
+  --box-d00: #ffb02e;
+  --box-d10: #58a6ff;
+  --box-d20: #d08cff;
+  --box-d40: #ff5f52;
+  --box-unknown: #d5d5d5;
+
+  --backdrop: rgb(24 23 20 / 0.55);
+  --shadow-2: 0 4px 14px rgb(45 38 25 / 0.12);
+  --marker-shadow: drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
+  --shadow-3: 0 18px 48px rgb(45 38 25 / 0.22);
+  --map-filter: saturate(0.78);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --page: #141518;
+  --surface: #1d1e22;
+  --sunken: #26282d;
+  --hover: #2b2d33;
+  --text: #f2efe8;
+  --text-2: #b6b3ab;
+  --line: #34363c;
+  --line-strong: #7b7d85;
+  --amber: #f2a20c;
+  --amber-hover: #ffb326;
+  --amber-press: #e39503;
+  --amber-text: #ffc457;
+  --on-amber: #1b1c1f;
+  --amber-wash: #3a2d12;
+  --ink: #f2efe8;
+  --ink-hover: #d9d5cc;
+  --on-ink: #1b1c1f;
+  --focus: #ffc457;
+
+  --ok-text: #7fd3a4;
+  --ok-wash: #17342a;
+  --ok-solid: #7fd3a4;
+  --bad-text: #ff9a8f;
+  --bad-wash: #43211e;
+  --bad-solid: #ff9a8f;
+  --on-solid: #17181b;
+  --warn-text: #ffc457;
+  --warn-wash: #3a2d12;
+  --info-text: #93c6ee;
+  --info-wash: #1b3042;
+
+  --dmg-d00: #eaa63f;
+  --dmg-d10: #76b0f0;
+  --dmg-d20: #c394e6;
+  --dmg-d40: #f57d71;
+  --dmg-unknown: #b6b3ab;
+  --on-dmg: #17181b;
+
+  --backdrop: rgb(0 0 0 / 0.68);
+  --shadow-2: 0 4px 16px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 18px 48px rgb(0 0 0 / 0.6);
+  --map-filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.86) saturate(0.55);
+}
+
+@media (min-width: 600px) {
+  :root {
+    --gutter: var(--space-5);
+  }
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --header-h: 56px;
+    --tabbar-h: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Short screens: slimmer bars leave room for content. */
+@media (max-width: 899.98px) and (max-height: 500px) {
+  :root {
+    --header-h: 48px;
+    --tabbar-h: calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+}

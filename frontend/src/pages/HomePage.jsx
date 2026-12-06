@@ -1,247 +1,199 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Camera, CheckCircle2, MapPin, Radar } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Camera, ChevronRight, Map, Route } from 'lucide-react';
+import JourneyMini from '../components/journey/JourneyMini';
+import ResumeBanner from '../components/journey/ResumeBanner';
+import HeroScene from '../components/road/HeroScene';
+import RoadObject from '../components/road/RoadObject';
+import RoadStrip from '../components/road/RoadStrip';
+import ReportDetailModal from '../components/ReportDetailModal';
+import ReportRow from '../components/ReportRow';
+import Button from '../components/ui/Button';
+import { DamageMark } from '../components/ui/Damage';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/ui/Feedback';
 import { DAMAGE_CLASS_LIST } from '../constants/damageTypes';
-import { fetchReports } from '../services/api';
+import { useJourneyList } from '../hooks/useJourneys';
+import { useReports } from '../hooks/useReports';
+import { formatDistance, formatDuration } from '../journey/format.js';
+import { isMockMode } from '../services/api';
+import { describeLoadError } from '../lib/errors';
+import { plural } from '../lib/format';
+import { newestFirst, summarizeReports } from '../lib/reports';
 
-const WORKFLOW_STEPS = [
-  {
-    num: 1,
-    title: 'Capture',
-    desc: 'Upload or snap a road photo',
-    module: 'Module 3 · Frontend',
-    detail: 'Users upload a street photograph via drag-and-drop, file picker, or mobile camera.',
-    ctaTo: '/report',
-    ctaLabel: 'Upload Photo',
-  },
-  {
-    num: 2,
-    title: 'Detect',
-    desc: 'FastAPI sends image to YOLOv8',
-    module: 'Module 2 · Backend',
-    detail: 'FastAPI receives the multipart image upload and passes it to the trained YOLOv8 model.',
-    ctaTo: '/report',
-    ctaLabel: 'Test Detection',
-  },
-  {
-    num: 3,
-    title: 'Classify',
-    desc: 'Boxes & D00–D40 confidence scores',
-    module: 'Module 1 · ML & CV',
-    detail: 'YOLOv8 predicts bounding-box coordinates and confidence scores for D00, D10, D20, and D40.',
-    ctaTo: '/report',
-    ctaLabel: 'See Boxes',
-  },
-  {
-    num: 4,
-    title: 'Verify',
-    desc: 'User confirms or rejects boxes',
-    module: 'Module 3 · Frontend',
-    detail: 'Human-in-the-loop review lets the user confirm true damages or reject false positives.',
-    ctaTo: '/report',
-    ctaLabel: 'Try Verification',
-  },
-  {
-    num: 5,
-    title: 'Geotag',
-    desc: 'Attach GPS coordinates & time',
-    module: 'Module 3 & 4 · GPS',
-    detail: 'Browser Geolocation or interactive map pin-drop attaches exact latitude, longitude, and timestamp.',
-    ctaTo: '/report',
-    ctaLabel: 'Pin Location',
-  },
-  {
-    num: 6,
-    title: 'Store',
-    desc: 'Save verified report & check dupes',
-    module: 'Module 4 · PostGIS',
-    detail: 'Reports are stored in PostgreSQL/PostGIS and checked against nearby hazards (~60m radius).',
-    ctaTo: '/reports',
-    ctaLabel: 'View History',
-  },
-  {
-    num: 7,
-    title: 'Visualize',
-    desc: 'Plot hazard on Leaflet map',
-    module: 'Module 4 · Mapping',
-    detail: 'Verified damage markers appear on OpenStreetMap via Leaflet for citywide exploration.',
-    ctaTo: '/map',
-    ctaLabel: 'Open Map',
-  },
-];
+const RECENT_LIMIT = 5;
 
 export default function HomePage() {
-  const navigate = useNavigate();
-  const [reports, setReports] = useState([]);
-  const [activeStepNum, setActiveStepNum] = useState(1);
-
-  useEffect(() => {
-    fetchReports()
-      .then((list) => setReports(list))
-      .catch(() => setReports([]));
-  }, []);
-
-  const classCounts = useMemo(() => {
-    const counts = { D00: 0, D10: 0, D20: 0, D40: 0 };
-    reports.forEach((rep) => {
-      (rep.detections || []).forEach((d) => {
-        if (d.verification_status !== 'rejected' && counts[d.class_code] !== undefined) {
-          counts[d.class_code] += 1;
-        }
-      });
-    });
-    return counts;
-  }, [reports]);
-
-  const activeStep = WORKFLOW_STEPS.find((s) => s.num === activeStepNum) || WORKFLOW_STEPS[0];
+  const { reports, loading, error, reload } = useReports();
+  const live = !isMockMode();
+  const journeys = useJourneyList(live);
+  const recentJourneys = journeys.journeys.slice(0, 3);
+  const [selected, setSelected] = useState(null);
+  const summary = useMemo(() => summarizeReports(reports), [reports]);
+  const recent = useMemo(() => [...reports].sort(newestFirst).slice(0, RECENT_LIMIT), [reports]);
+  const ready = !loading && !error;
+  const mostFound = Math.max(1, ...Object.values(summary.byClass));
 
   return (
-    <div>
-      <section className="hero">
-        <div className="hero-grid">
-          <div>
-            <div className="hero-badge">
-              <Radar size={15} />
-              <span>YOLOv8 + FastAPI + PostGIS + Leaflet</span>
-            </div>
-            <h1>Automated Road Damage Detection & Geo-Reporting</h1>
-            <p>
-              RoadVision turns street photographs into verified, GPS-tagged road
-              maintenance reports. Upload an image, inspect bounding-box predictions,
-              confirm detections, and visualize hazards on a live map.
-            </p>
-            <div className="hero-actions">
-              <Link to="/report" className="btn btn-primary">
-                <Camera size={18} />
-                <span>Scan Road Damage</span>
-                <ArrowRight size={17} />
+    <div className="page home">
+      <RoadStrip />
+      <ResumeBanner />
+      <section className="home-lead" data-road-mark="start">
+        <div className="home-lead-text">
+          <h1>Find road damage as you drive</h1>
+          <p>Record a journey and RoadVision finds the damage along it. Or report a single spot from a photo.</p>
+          <div className="home-actions">
+            <Button variant="primary" size="lg" className="btn-start" to="/journey" icon={Route}>
+              Start journey
+            </Button>
+            <Button size="lg" icon={Camera} to="/report">
+              Report damage from a photo
+            </Button>
+            <Link to="/map" className="text-link home-tertiary">
+              <Map size={20} aria-hidden="true" /> View hazard map <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+        <HeroScene />
+      </section>
+
+      <div className="divider" aria-hidden="true">
+        <RoadObject name="cone-row" size="sm" />
+        <RoadObject name="lane-dashed" size={10} className="divider-lane" />
+      </div>
+
+      {live && recentJourneys.length > 0 && (
+        <section className="home-journeys" aria-labelledby="journeys-title" data-road-mark="journeys">
+          <div className="section-head">
+            <h2 id="journeys-title">Recent journeys</h2>
+            <Link to="/journeys" className="text-link">
+              All journeys <ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
+          <ul className="journey-cards">
+            {recentJourneys.map((j) => (
+              <li key={j.id}>
+                <Link to={`/journeys/${j.id}`} className="journey-card">
+                  <JourneyMini points={j.route_preview} width={140} height={72} />
+                  <b>{new Date(j.started_at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</b>
+                  <span className="muted">
+                    {formatDistance(j.distance_m)} · {formatDuration(j.duration_s * 1000)}
+                  </span>
+                  <span className="jitem-found">
+                    <RoadObject name="cone" size="xs" />
+                    {j.findings > 0 ? `${j.findings} damage point${j.findings > 1 ? 's' : ''}` : 'No damage found'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="home-columns">
+        <div className="home-numbers">
+          {(loading || error || summary.total > 0) && (
+          <section aria-labelledby="summary-title" data-road-mark="summary">
+            <h2 id="summary-title">Reports so far</h2>
+            {loading && <div className="summary-placeholder skeleton" role="status" aria-label="Loading summary" />}
+            {error && <p className="muted summary-note">Totals appear once reports can be loaded.</p>}
+            {ready && (
+              <div className="summary">
+                <p className="summary-total">
+                  <b>{summary.total}</b>
+                  <span>
+                    {summary.total === 1 ? 'report' : 'reports'}
+                    {summary.lastWeek > 0 && <span className="muted">{summary.lastWeek} added in the last 7 days</span>}
+                  </span>
+                </p>
+                {summary.total > 0 && (
+                  <>
+                    <div className="status-bar" aria-hidden="true">
+                      {summary.statuses.map((item) => (
+                        <span key={item.value} className={`tone-${item.tone}`} style={{ flexGrow: item.count }} />
+                      ))}
+                    </div>
+                    <ul className="status-legend" aria-label="Reports by status">
+                      {summary.statuses.map((item) => (
+                        <li key={item.value}>
+                          <span className={`legend-key tone-${item.tone}`} aria-hidden="true" />
+                          <span>{item.label}</span>
+                          <b>{item.count}</b>
+                        </li>
+                      ))}
+                    </ul>
+                    {summary.duplicates > 0 && (
+                      <p className="muted">{plural(summary.duplicates, 'report')} flagged as a possible duplicate.</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+          )}
+
+          {summary.total > 0 && (
+          <section aria-labelledby="types-title">
+            <h2 id="types-title">Damage types</h2>
+            <p className="muted">Choose one to see it on the map.</p>
+            <ul className="type-list">
+              {DAMAGE_CLASS_LIST.map((item) => (
+                <li key={item.code}>
+                  <Link to={`/map?class=${item.code}`} className="type-row">
+                    <DamageMark code={item.code} size={32} />
+                    <span className="type-body">
+                      <span className="type-name">{item.name}</span>
+                      <span className="muted">{item.description}</span>
+                      <span className="muted small">
+                        {item.code} • Typical severity: {item.severityHint}
+                      </span>
+                      {ready && (
+                        <span className="type-meter" aria-hidden="true">
+                          <span style={{ width: `${(summary.byClass[item.code] / mostFound) * 100}%`, background: item.color }} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="type-count">
+                      <b>{ready ? summary.byClass[item.code] : '–'}</b>
+                      <span className="muted small">found</span>
+                    </span>
+                    <ChevronRight size={20} aria-hidden="true" className="muted" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+          )}
+        </div>
+
+        <section className="home-recent" aria-labelledby="recent-title" data-road-mark="recent">
+          <div className="section-head">
+            <h2 id="recent-title">Recent activity</h2>
+            {ready && reports.length > 0 && (
+              <Link to="/reports" className="text-link">
+                All reports <ArrowRight size={18} aria-hidden="true" />
               </Link>
-              <Link to="/map" className="btn btn-secondary">
-                <MapPin size={18} />
-                <span>Open Hazard Map</span>
-              </Link>
-            </div>
+            )}
           </div>
+          {loading && <SkeletonRows rows={RECENT_LIMIT} />}
+          {error && <ErrorState {...describeLoadError(error)} onRetry={reload} />}
+          {ready && recent.length === 0 && (
+            <EmptyState icon={Route} title="No reports yet" action={<RoadObject name="cone-row" size="sm" />}>
+              Start a journey or send a photo and the damage found shows up here.
+            </EmptyState>
+          )}
+          {ready && recent.length > 0 && (
+            <ul className="report-rows">
+              {recent.map((report) => (
+                <li key={report.id}>
+                  <ReportRow report={report} onSelect={setSelected} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
-          <div className="hero-stats">
-            <div className="hero-stat-box">
-              <div className="stat-label">Damage Categories</div>
-              <div className="stat-value">4 Classes</div>
-              <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
-                D00, D10, D20, D40
-              </div>
-            </div>
-            <div className="hero-stat-box">
-              <div className="stat-label">Submitted Reports</div>
-              <div className="stat-value">{reports.length}</div>
-              <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
-                Mapped & verifiable
-              </div>
-            </div>
-            <div className="hero-stat-box">
-              <div className="stat-label">Human-in-the-Loop</div>
-              <div className="stat-value">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <CheckCircle2 size={18} color="#10b981" /> Confirm / Reject
-                </span>
-              </div>
-            </div>
-            <div className="hero-stat-box">
-              <div className="stat-label">Mapping Engine</div>
-              <div className="stat-value">Leaflet OSM</div>
-              <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: 4 }}>
-                Duplicate radius check
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <div className="section-header">
-          <div>
-            <h2>Interactive Pipeline Explorer</h2>
-            <p>Click any step below to inspect how data flows across the four modules</p>
-          </div>
-          <Link to="/report" className="btn btn-dark btn-sm">
-            Try Workflow
-          </Link>
-        </div>
-
-        <div className="workflow-grid">
-          {WORKFLOW_STEPS.map((step) => (
-            <button
-              key={step.num}
-              type="button"
-              className={`workflow-step ${activeStepNum === step.num ? 'active' : ''}`}
-              onClick={() => setActiveStepNum(step.num)}
-              style={{ color: 'inherit' }}
-            >
-              <div className="workflow-num">{step.num}</div>
-              <div className="workflow-title">{step.title}</div>
-              <div className="workflow-desc">{step.desc}</div>
-            </button>
-          ))}
-        </div>
-
-        <div className="workflow-detail-banner">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-              <strong>
-                Step {activeStep.num}: {activeStep.title}
-              </strong>
-              <span className="class-code-badge" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-                {activeStep.module}
-              </span>
-            </div>
-            <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-              {activeStep.detail}
-            </div>
-          </div>
-          <Link to={activeStep.ctaTo} className="btn btn-primary btn-sm">
-            <span>{activeStep.ctaLabel}</span>
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-      </section>
-
-      <section>
-        <div className="section-header">
-          <div>
-            <h2>Supported Road Damage Classes</h2>
-            <p>Click any category to filter matching reports on the interactive Hazard Map</p>
-          </div>
-        </div>
-
-        <div className="classes-grid">
-          {DAMAGE_CLASS_LIST.map((item) => (
-            <div
-              key={item.code}
-              className="class-card"
-              role="button"
-              tabIndex={0}
-              onClick={() => navigate(`/map?class=${item.code}`)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') navigate(`/map?class=${item.code}`);
-              }}
-            >
-              <div className="class-code-row">
-                <span
-                  className="class-code-badge"
-                  style={{ background: item.bgTint, color: item.color }}
-                >
-                  {item.code}
-                </span>
-                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                  {classCounts[item.code] || 0} mapped · {item.severityHint}
-                </span>
-              </div>
-              <h3>{item.name}</h3>
-              <p>{item.description}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <ReportDetailModal report={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

@@ -1,282 +1,287 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Camera, Clock, Eye, MapPin, RotateCcw, Search } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Camera, ClipboardList, RotateCcw, Search, SearchX, X } from 'lucide-react';
 import ReportDetailModal from '../components/ReportDetailModal';
-import { DAMAGE_CLASS_LIST, getDamageMeta } from '../constants/damageTypes';
-import { deleteReport, fetchReports, isMockMode, resetMockReports } from '../services/api';
+import ReportRow from '../components/ReportRow';
+import Button from '../components/ui/Button';
+import { DamageSummary } from '../components/ui/Damage';
+import { EmptyState, ErrorState, SkeletonRows } from '../components/ui/Feedback';
+import { SelectField, TextField } from '../components/ui/Field';
+import ReportImage from '../components/ui/ReportImage';
+import { DuplicateFlag, ReportBadge } from '../components/ui/Status';
+import { useToast } from '../components/ui/Toast';
+import { DAMAGE_CLASSES, DAMAGE_CLASS_LIST } from '../constants/damageTypes';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useReports } from '../hooks/useReports';
+import { describeLoadError } from '../lib/errors';
+import { formatDate, formatDateTime, plural, shortId, toPercent } from '../lib/format';
+import { CONFIDENCE_FLOORS, getSourceLabel, peakConfidence, REPORT_SOURCES, reportTitle } from '../lib/reports';
+import { deleteReport, isMockMode, resetMockReports } from '../services/api';
 
-function StatusBadge({ status }) {
-  if (status === 'verified') {
-    return <span className="badge badge-verified">Verified</span>;
-  }
-  if (status === 'partially_rejected') {
-    return <span className="badge badge-partial">Partially Verified</span>;
-  }
-  if (status === 'pending') {
-    return <span className="badge">Pending</span>;
-  }
-  return <span className="badge badge-rejected">Rejected</span>;
-}
+const PAGE = 60;
+const SORTS = {
+  newest: { label: 'Newest first', compare: (a, b) => new Date(b.created_at) - new Date(a.created_at) },
+  oldest: { label: 'Oldest first', compare: (a, b) => new Date(a.created_at) - new Date(b.created_at) },
+  confidence: { label: 'Highest confidence', compare: (a, b) => peakConfidence(b) - peakConfidence(a) },
+};
 
-function getPeakConfidence(report) {
-  const scores = (report.detections || []).map((d) => d.confidence || 0);
-  return scores.length ? Math.max(...scores) : 0;
+function matches(report, query) {
+  return [report.id, report.address_label, report.notes].some((value) => String(value || '').toLowerCase().includes(query));
 }
 
 export default function HistoryPage() {
-  const [reports, setReports] = useState([]);
   const [search, setSearch] = useState('');
-  const [classFilter, setClassFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState('newest');
-  const [selectedReport, setSelectedReport] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [classCode, setClassCode] = useState('ALL');
+  const [source, setSource] = useState('ALL');
+  const [minConfidence, setMinConfidence] = useState(0);
+  const [sort, setSort] = useState('newest');
+  const [limit, setLimit] = useState(PAGE);
+  const [selected, setSelected] = useState(null);
+  const wide = useMediaQuery('(min-width: 900px)');
+  const toast = useToast();
+  const headingRef = useRef(null);
+  const { reports, loading, error, reload, setReports } = useReports({ classCode, source });
+  const mock = isMockMode();
 
-  useEffect(() => {
-    setLoading(true);
-    fetchReports({ classCode: classFilter })
-      .then((data) => setReports(data))
-      .finally(() => setLoading(false));
-  }, [classFilter]);
+  const query = search.trim().toLowerCase();
+  const results = useMemo(
+    () => reports.filter((r) => peakConfidence(r) * 100 >= minConfidence && (!query || matches(r, query))).sort(SORTS[sort].compare),
+    [reports, query, sort, minConfidence]
+  );
+  const ready = !loading && !error;
+  const filtered = classCode !== 'ALL' || source !== 'ALL';
+  const activeFilters = [
+    query && `“${search.trim()}”`,
+    classCode !== 'ALL' && DAMAGE_CLASSES[classCode].name,
+    source !== 'ALL' && getSourceLabel(source),
+    minConfidence > 0 && `${minConfidence}%+ confidence`,
+  ].filter(Boolean);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matched = !q
-      ? reports
-      : reports.filter(
-          (r) =>
-            r.id.toLowerCase().includes(q) ||
-            (r.address_label || '').toLowerCase().includes(q) ||
-            (r.notes || '').toLowerCase().includes(q)
-        );
-
-    return [...matched].sort((a, b) => {
-      if (sortBy === 'oldest') {
-        return new Date(a.created_at) - new Date(b.created_at);
-      }
-      if (sortBy === 'confidence') {
-        return getPeakConfidence(b) - getPeakConfidence(a);
-      }
-      return new Date(b.created_at) - new Date(a.created_at);
-    });
-  }, [reports, search, sortBy]);
-
-  function handleResetSamples() {
-    const reset = resetMockReports();
-    setReports(reset);
-    setClassFilter('ALL');
-    setSearch('');
+  function update(setter) {
+    return (value) => {
+      setter(value);
+      setLimit(PAGE);
+    };
   }
 
-  async function handleDelete(reportId) {
-    const updated = await deleteReport(reportId);
-    setReports(updated);
-    setSelectedReport(null);
+  function resetFilters() {
+    setSearch('');
+    setClassCode('ALL');
+    setSource('ALL');
+    setMinConfidence(0);
+    setLimit(PAGE);
+  }
+
+  function resetSamples() {
+    const samples = resetMockReports();
+    resetFilters();
+    setReports(samples);
+    toast('Sample reports restored.');
+  }
+
+  async function remove(reportId) {
+    let remaining = null;
+    try {
+      remaining = await deleteReport(reportId);
+    } catch (failure) {
+      // deleteReport reloads the list afterwards. If only that reload failed, the report is gone.
+      // Anything else is a real delete failure, which the dialog explains.
+      if (!String(failure.message).startsWith('Failed to load reports')) throw failure;
+    }
+    // The API call returns the unfiltered list, so filtered views are fetched again.
+    if (filtered || !remaining) reload();
+    else setReports(remaining);
+    setSelected(null);
+    toast('Report deleted.');
+    // The row that opened the dialog no longer exists, so focus moves to the page heading.
+    requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+  }
+
+  const countText = loading
+    ? 'Loading reports…'
+    : error
+      ? 'Reports unavailable'
+      : query
+        ? `${results.length} of ${plural(reports.length, 'report')} match`
+        : plural(results.length, 'report');
+
+  function sortHeader(label, options) {
+    const active = options.includes(sort);
+    const nextSort = options[(options.indexOf(sort) + 1) % options.length];
+    const ascending = sort === 'oldest';
+    const Arrow = ascending ? ArrowUp : ArrowDown;
+    return (
+      <th scope="col" aria-sort={active ? (ascending ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className="sort-button" onClick={() => update(setSort)(nextSort)}>
+          {label}
+          {active && <Arrow size={16} aria-hidden="true" />}
+        </button>
+      </th>
+    );
   }
 
   return (
-    <div>
-      <div className="section-header" style={{ marginTop: 4 }}>
-        <div>
-          <h2>Report History</h2>
-          <p>Click any report card to inspect bounding boxes, GPS coordinates, and verification details.</p>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isMockMode() && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleResetSamples}>
-              <RotateCcw size={15} />
-              <span>Reset Sample Data</span>
-            </button>
-          )}
-          <Link to="/report" className="btn btn-primary btn-sm">
-            <Camera size={16} />
-            <span>New Report</span>
-          </Link>
-        </div>
+    <div className="page history">
+      <div className="page-head">
+        <h1 ref={headingRef} tabIndex={-1}>
+          Report history
+        </h1>
+        {mock && (
+          <Button variant="quiet" icon={RotateCcw} onClick={resetSamples}>
+            Reset sample data
+          </Button>
+        )}
       </div>
 
-      <div className="toolbar card card-pad" style={{ padding: '14px 18px' }}>
-        <div className="filter-group" style={{ flex: 1 }}>
-          <div style={{ position: 'relative', minWidth: 230, flex: '1 1 250px', maxWidth: 360 }}>
-            <Search
-              size={16}
-              style={{
-                position: 'absolute',
-                left: 11,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--text-muted)',
-              }}
-            />
-            <input
-              type="text"
-              className="form-input"
-              style={{ paddingLeft: 34 }}
-              placeholder="Search by ID, location, or notes..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          <select
-            className="form-select"
-            style={{ width: 'auto' }}
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            aria-label="Filter report history by damage class"
-          >
-            <option value="ALL">All Damage Classes</option>
-            {DAMAGE_CLASS_LIST.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} — {c.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="form-select"
-            style={{ width: 'auto' }}
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            aria-label="Sort reports"
-          >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="confidence">Highest Confidence</option>
-          </select>
-        </div>
-
-        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-          Showing {filtered.length} report{filtered.length === 1 ? '' : 's'}
-        </span>
-      </div>
-
-      {loading ? (
-        <div className="card card-pad">Loading report history...</div>
-      ) : filtered.length === 0 ? (
-        <div className="card card-pad" style={{ textAlign: 'center' }}>
-          <p style={{ margin: '0 0 12px', color: 'var(--text-secondary)' }}>
-            No reports found for this filter.
-          </p>
-          <Link to="/report" className="btn btn-primary btn-sm">
-            Create First Report
-          </Link>
-        </div>
-      ) : (
-        <div className="reports-grid">
-          {filtered.map((report) => (
-            <article
-              key={report.id}
-              className="report-card"
-              onClick={() => setSelectedReport(report)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') setSelectedReport(report);
-              }}
-            >
-              <div className="report-card-media">
-                <img src={report.image_url} alt={report.address_label || report.id} />
-                <span
-                  className="badge"
-                  style={{
-                    position: 'absolute',
-                    right: 10,
-                    bottom: 10,
-                    background: 'rgba(15, 23, 42, 0.82)',
-                    color: '#f8fafc',
-                  }}
-                >
-                  <Eye size={12} /> Inspect
-                </span>
-              </div>
-
-              <div className="report-card-body">
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  }}
-                >
-                  <span className="mono" style={{ fontWeight: 700, fontSize: '0.86rem' }}>
-                    {report.id}
-                  </span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {report.is_potential_duplicate && (
-                      <span className="badge badge-dup">Potential Duplicate</span>
-                    )}
-                    <StatusBadge status={report.status} />
-                  </div>
-                </div>
-
-                <h3 style={{ margin: 0, fontSize: '1rem' }}>
-                  {report.address_label || 'Pinned Road Location'}
-                </h3>
-
-                {report.notes && (
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                    {report.notes}
-                  </p>
-                )}
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {(report.detections || []).map((det) => {
-                    const meta = getDamageMeta(det.class_code);
-                    const rejected = det.verification_status === 'rejected';
-                    return (
-                      <span
-                        key={det.id}
-                        className="class-code-badge"
-                        style={{
-                          background: meta.bgTint,
-                          color: meta.color,
-                          textDecoration: rejected ? 'line-through' : 'none',
-                          opacity: rejected ? 0.55 : 1,
-                        }}
-                      >
-                        {det.class_code} · {Math.round((det.confidence || 0) * 100)}%
-                      </span>
-                    );
-                  })}
-                </div>
-
-                <div
-                  style={{
-                    marginTop: 'auto',
-                    paddingTop: 10,
-                    borderTop: '1px solid var(--border)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    fontSize: '0.76rem',
-                    color: 'var(--text-muted)',
-                    gap: 8,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <span
-                    className="mono"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  >
-                    <MapPin size={12} />
-                    {report.latitude.toFixed(4)}, {report.longitude.toFixed(4)}
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Clock size={12} />
-                    {new Date(report.created_at).toLocaleDateString()}
-                  </span>
-                </div>
-              </div>
-            </article>
+      <div className="history-filters" role="search">
+        <TextField
+          className="history-search"
+          label="Search reports"
+          type="search"
+          icon={Search}
+          placeholder="Street, notes or report ID"
+          value={search}
+          onChange={(e) => update(setSearch)(e.target.value)}
+          trailing={search && <Button variant="quiet" icon={X} aria-label="Clear search" onClick={() => update(setSearch)('')} />}
+        />
+        <SelectField label="Damage type" value={classCode} onChange={(e) => update(setClassCode)(e.target.value)}>
+          <option value="ALL">All types</option>
+          {DAMAGE_CLASS_LIST.map((item) => (
+            <option key={item.code} value={item.code}>
+              {item.name} ({item.code})
+            </option>
           ))}
-        </div>
-      )}
+        </SelectField>
+        <SelectField label="Source" value={source} onChange={(e) => update(setSource)(e.target.value)}>
+          <option value="ALL">All sources</option>
+          {REPORT_SOURCES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Model confidence" value={minConfidence} onChange={(e) => update(setMinConfidence)(Number(e.target.value))}>
+          <option value={0}>Any confidence</option>
+          {CONFIDENCE_FLOORS.map((value) => (
+            <option key={value} value={value}>
+              {value}% or higher
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Sort by" value={sort} onChange={(e) => update(setSort)(e.target.value)}>
+          {Object.entries(SORTS).map(([value, item]) => (
+            <option key={value} value={value}>
+              {item.label}
+            </option>
+          ))}
+        </SelectField>
+      </div>
 
-      <ReportDetailModal
-        report={selectedReport}
-        onClose={() => setSelectedReport(null)}
-        onDelete={handleDelete}
-      />
+      <div className="filter-summary">
+        <p aria-live="polite">
+          <b>{countText}</b>
+          {activeFilters.length > 0 && <span className="muted break"> • {activeFilters.join(' • ')}</span>}
+        </p>
+        {activeFilters.length > 0 && (
+          <Button variant="quiet" onClick={resetFilters}>
+            Reset
+          </Button>
+        )}
+      </div>
+
+      <div className="history-results">
+        {loading && <SkeletonRows rows={6} />}
+        {error && <ErrorState {...describeLoadError(error)} onRetry={reload} />}
+        {ready && results.length === 0 && (
+          activeFilters.length ? (
+            <EmptyState icon={SearchX} title="No reports match" action={<Button onClick={resetFilters}>Reset filters</Button>}>
+              Try fewer words or a different filter.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={ClipboardList}
+              title="No reports yet"
+              action={
+                <Button icon={Camera} to="/report">
+                  Create the first report
+                </Button>
+              }
+            />
+          )
+        )}
+
+        {ready && results.length > 0 && !wide && (
+          <ul>
+            {results.slice(0, limit).map((report) => (
+              <li key={report.id}>
+                <ReportRow report={report} onSelect={setSelected} />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {ready && results.length > 0 && wide && (
+          <table className="report-table">
+            <caption className="sr-only">Road damage reports</caption>
+            <thead>
+              <tr>
+                <th scope="col">Location</th>
+                <th scope="col">Damage</th>
+                {sortHeader('Top confidence', ['confidence'])}
+                <th scope="col">Source</th>
+                {sortHeader('Reported', ['newest', 'oldest'])}
+              </tr>
+            </thead>
+            <tbody>
+              {results.slice(0, limit).map((report) => (
+                <tr key={report.id} onClick={() => setSelected(report)}>
+                  <td>
+                    <button
+                      type="button"
+                      className="table-open"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelected(report);
+                      }}
+                    >
+                      <ReportImage src={report.image_url} className="table-thumb" />
+                      <span>
+                        <span className="report-row-title">{reportTitle(report)}</span>
+                        <span className="muted small" title={report.id}>
+                          {shortId(report.id)}
+                        </span>
+                      </span>
+                    </button>
+                    {report.notes && <p className="table-notes muted small">{report.notes}</p>}
+                  </td>
+                  <td>
+                    <DamageSummary detections={report.detections} limit={3} />
+                  </td>
+                  <td className="table-score">{report.detections?.length ? `${toPercent(peakConfidence(report))}%` : '—'}</td>
+                  <td>
+                    <span className="table-status">
+                      <ReportBadge report={report} />
+                      {report.is_potential_duplicate && <DuplicateFlag />}
+                    </span>
+                  </td>
+                  <td className="table-date" title={formatDateTime(report.created_at)}>
+                    {formatDate(report.created_at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {ready && results.length > limit && (
+          <div className="more">
+            <Button onClick={() => setLimit(limit + PAGE)}>
+              Show more ({results.length - limit} left)
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <ReportDetailModal report={selected} onClose={() => setSelected(null)} onDelete={remove} />
     </div>
   );
 }

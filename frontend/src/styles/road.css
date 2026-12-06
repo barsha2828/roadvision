@@ -1,0 +1,192 @@
+/* Road-object kit. One palette, flat fills. Animation uses transform and opacity only. */
+:root {
+  --ro-asphalt: #1f2023;
+  --ro-white: #ffffff;
+  --ro-amber: #f2a20c;
+  --ro-amber-hi: #ffd37a;
+  --ro-cone: #c2410c;
+  --ro-cone-deco: #e8590c;
+  --ro-cone-dark: #8f2f08;
+  --ro-lane: #ffffff;
+  --ro-road: #1b1d21;
+}
+
+:root[data-theme='dark'] {
+  --ro-asphalt: #0f1012;
+  --ro-cone: #e8590c;
+  --ro-cone-dark: #b3430a;
+  --ro-lane: #f2efe8;
+}
+
+.ro {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+  overflow: visible;
+}
+
+.ro-cone {
+  fill: var(--ro-cone);
+}
+.ro-cone-base {
+  fill: var(--ro-cone-dark);
+}
+.ro-white {
+  fill: var(--ro-white);
+}
+.ro-ink {
+  fill: var(--ro-asphalt);
+}
+.ro-amber {
+  fill: var(--ro-amber);
+}
+.ro-amber-hi {
+  fill: var(--ro-amber-hi);
+}
+.ro-lane {
+  fill: var(--ro-lane);
+}
+.ro-road {
+  fill: var(--ro-road);
+}
+.ro-ink-line,
+.ro-white-line,
+.ro-amber-line {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ro-ink-line {
+  stroke: var(--ro-asphalt);
+}
+.ro-white-line {
+  stroke: var(--ro-white);
+}
+.ro-amber-line {
+  stroke: var(--ro-amber);
+  stroke-width: 4;
+}
+.ro-text {
+  fill: var(--ro-asphalt);
+  font: 800 17px var(--font-sans);
+}
+.ro-halo {
+  fill: var(--ro-amber);
+  opacity: 0.28;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ro-halo.is-live {
+  animation: ro-pulse 1.6s ease-in-out infinite;
+}
+.ro-stud-eye {
+  fill: var(--ro-white);
+  opacity: 0.5;
+}
+.ro-stud.is-current .ro-stud-eye {
+  fill: var(--ro-amber);
+  opacity: 1;
+}
+.ro-stud.is-done .ro-stud-eye {
+  fill: var(--ro-amber);
+  opacity: 0.55;
+}
+
+@keyframes ro-pulse {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.5;
+  }
+}
+
+/* Motion is never required: off for reduced motion, paused while the tab is hidden (set by TabVisibility). */
+@media (prefers-reduced-motion: reduce) {
+  .ro-halo.is-live {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+html[data-tab-hidden] * {
+  animation-play-state: paused !important;
+}
+
+/* Hazard stripe: one per screen, thin. */
+.hazard-stripe {
+  height: 6px;
+  background: repeating-linear-gradient(135deg, var(--ro-amber) 0 10px, var(--ro-asphalt) 10px 20px);
+}
+
+/* A cone that stands up as real progress arrives. */
+.cone-standing {
+  transform-origin: 50% 100%;
+  transition: transform var(--motion-slow) var(--ease), opacity var(--motion-slow) var(--ease);
+}
+.cone-standing.is-down {
+  transform: rotate(78deg) translateY(8%);
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cone-standing {
+    transition: none;
+  }
+}
+
+/* Loading: cones light up one after another. Shown only while a real request is pending. */
+.slalom {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+.slalom > span {
+  opacity: 0.25;
+  animation: slalom 1.1s ease-in-out infinite;
+}
+@keyframes slalom {
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slalom > span {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+/* Footer: a quiet road edge. */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: calc(var(--content-max) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: var(--space-4) var(--gutter) calc(var(--space-5) + var(--tabbar-h));
+  border-top: 3px solid var(--line);
+  border-image: repeating-linear-gradient(90deg, var(--line-strong) 0 16px, transparent 16px 32px) 3;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+body.journey-live .footer {
+  display: none;
+}
+
+/* Setup steps: done = solid amber, current = amber with a white ring, to do = grey. */
+.ro-stud.is-todo .ro-stud-eye {
+  fill: var(--line-strong);
+  opacity: 0.6;
+}
+.ro-stud.is-current .ro-ink {
+  stroke: var(--ro-white);
+  stroke-width: 1.6;
+}
+.ro-stud.is-done .ro-stud-eye {
+  opacity: 1;
+}
