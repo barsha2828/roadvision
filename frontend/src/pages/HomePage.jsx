@@ -3,12 +3,10 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Camera, ChevronRight, Map, Route } from 'lucide-react';
 import JourneyMini from '../components/journey/JourneyMini';
 import ResumeBanner from '../components/journey/ResumeBanner';
-import HeroScene from '../components/road/HeroScene';
 import RoadObject from '../components/road/RoadObject';
 import RoadStrip from '../components/road/RoadStrip';
 import ReportDetailModal from '../components/ReportDetailModal';
 import ReportRow from '../components/ReportRow';
-import Button from '../components/ui/Button';
 import { DamageMark } from '../components/ui/Damage';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/ui/Feedback';
 import { DAMAGE_CLASS_LIST } from '../constants/damageTypes';
@@ -37,32 +35,30 @@ export default function HomePage() {
     <div className="page home">
       <RoadStrip />
       <ResumeBanner />
-      <section className="home-lead" data-road-mark="start">
+      <section className="home-lead">
         <div className="home-lead-text">
           <h1>Find road damage as you drive</h1>
           <p>Record a journey and RoadVision finds the damage along it. Or report a single spot from a photo.</p>
-          <div className="home-actions">
-            <Button variant="primary" size="lg" className="btn-start" to="/journey" icon={Route}>
-              Start journey
-            </Button>
-            <Button size="lg" icon={Camera} to="/report">
-              Report damage from a photo
-            </Button>
-            <Link to="/map" className="text-link home-tertiary">
-              <Map size={20} aria-hidden="true" /> View hazard map <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-          </div>
         </div>
-        <HeroScene />
+        <div className="home-actions">
+          <Link to="/journey" className="action-card">
+            <Route size={44} aria-hidden="true" />
+            <b>Start journey</b>
+            <span>Record a drive and find damage along the way</span>
+          </Link>
+          <Link to="/report" className="action-card">
+            <Camera size={44} aria-hidden="true" />
+            <b>Report damage from a photo</b>
+            <span>Upload one photo of a damaged spot</span>
+          </Link>
+        </div>
+        <Link to="/map" className="text-link home-tertiary">
+          <Map size={20} aria-hidden="true" /> View hazard map <ArrowRight size={18} aria-hidden="true" />
+        </Link>
       </section>
 
-      <div className="divider" aria-hidden="true">
-        <RoadObject name="cone-row" size="sm" />
-        <RoadObject name="lane-dashed" size={10} className="divider-lane" />
-      </div>
-
       {live && recentJourneys.length > 0 && (
-        <section className="home-journeys" aria-labelledby="journeys-title" data-road-mark="journeys">
+        <section className="home-journeys" aria-labelledby="journeys-title">
           <div className="section-head">
             <h2 id="journeys-title">Recent journeys</h2>
             <Link to="/journeys" className="text-link">
@@ -92,7 +88,7 @@ export default function HomePage() {
       <div className="home-columns">
         <div className="home-numbers">
           {(loading || error || summary.total > 0) && (
-          <section aria-labelledby="summary-title" data-road-mark="summary">
+          <section aria-labelledby="summary-title">
             <h2 id="summary-title">Reports so far</h2>
             {loading && <div className="summary-placeholder skeleton" role="status" aria-label="Loading summary" />}
             {error && <p className="muted summary-note">Totals appear once reports can be loaded.</p>}
@@ -165,7 +161,7 @@ export default function HomePage() {
           )}
         </div>
 
-        <section className="home-recent" aria-labelledby="recent-title" data-road-mark="recent">
+        <section className="home-recent" aria-labelledby="recent-title">
           <div className="section-head">
             <h2 id="recent-title">Recent activity</h2>
             {ready && reports.length > 0 && (

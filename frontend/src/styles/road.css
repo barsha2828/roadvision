@@ -159,7 +159,7 @@ html[data-tab-hidden] * {
   }
 }
 
-/* Footer: a quiet road edge. */
+/* Footer. */
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -169,8 +169,6 @@ html[data-tab-hidden] * {
   max-width: calc(var(--content-max) + 2 * var(--gutter));
   margin: 0 auto;
   padding: var(--space-4) var(--gutter) calc(var(--space-5) + var(--tabbar-h));
-  border-top: 3px solid var(--line);
-  border-image: repeating-linear-gradient(90deg, var(--line-strong) 0 16px, transparent 16px 32px) 3;
   color: var(--text-2);
   font-size: var(--text-sm);
 }

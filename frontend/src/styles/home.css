@@ -223,13 +223,6 @@
   padding-bottom: var(--space-1);
 }
 
-@media (min-width: 600px) {
-  .home-actions {
-    display: flex;
-    flex-wrap: wrap;
-  }
-}
-
 @media (min-width: 900px) {
   .home-lead {
     padding: var(--space-4) 0 var(--space-6);
@@ -247,24 +240,72 @@
   }
 }
 
-/* ---- Road identity on Home ---- */
+/* ---- Home hero ---- */
 .home {
   position: relative;
 }
 .home-lead {
   display: grid;
-  gap: var(--space-5);
-  align-items: center;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-3);
+}
+.home-lead-text p {
+  margin-inline: auto;
 }
 .home-lead-text {
   display: grid;
+  justify-items: center;
   gap: var(--space-3);
 }
 .home-actions {
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 44rem;
+  margin-top: var(--space-3);
 }
-.home-actions .btn-start {
+.action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: var(--space-2);
+  min-height: 160px;
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+  transition: background var(--motion-base), border-color var(--motion-base), transform var(--motion-base);
+}
+.action-card svg {
+  color: var(--amber-text, var(--text));
+}
+.action-card b {
+  font-size: var(--text-xl);
+  line-height: var(--leading-tight);
+}
+.action-card span {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+.action-card:hover {
+  background: var(--hover);
+  border-color: var(--text);
+  transform: translateY(-2px);
+}
+.action-card:focus-visible {
+  outline: 3px solid var(--focus, var(--text));
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-card:hover {
+    transform: none;
+  }
 }
 .home-tertiary {
   display: inline-flex;
@@ -272,100 +313,20 @@
   gap: var(--space-2);
   min-height: var(--tap);
 }
+@media (min-width: 600px) {
+  .home-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 @media (min-width: 900px) {
   .home-lead {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  }
-  .home-actions {
-    max-width: 26rem;
-  }
-  .home {
-    padding-left: calc(var(--gutter) + 56px);
+    padding: var(--space-4) 0 var(--space-5);
   }
 }
 
-.hero-scene {
-  position: relative;
-  min-height: 190px;
-  border-radius: var(--radius-lg);
-  background: var(--ro-road);
-  overflow: hidden;
-}
-.hero-lane {
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: 18px;
-  display: grid;
-  gap: 10px;
-}
-.hero-lane .ro {
-  width: 100%;
-  height: 10px;
-}
-.hero-barrier {
-  position: absolute;
-  left: 8%;
-  top: 28px;
-}
-.hero-taper {
-  position: absolute;
-  left: 8%;
-  bottom: 44px;
-}
-.hero-cone {
-  position: absolute;
-  right: 10%;
-  bottom: 30px;
-  min-width: 44px;
-  min-height: 44px;
-  background: transparent;
-  border: 0;
-  transform-origin: 50% 100%;
-}
-.hero-cone.is-wobbling {
-  animation: cone-wobble 900ms ease-out 1;
-}
-@keyframes cone-wobble {
-  0% {
-    transform: rotate(0);
-  }
-  18% {
-    transform: rotate(-16deg);
-  }
-  38% {
-    transform: rotate(11deg);
-  }
-  58% {
-    transform: rotate(-6deg);
-  }
-  78% {
-    transform: rotate(3deg);
-  }
-  100% {
-    transform: rotate(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-cone.is-wobbling {
-    animation: none;
-  }
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin: var(--space-5) 0;
-}
-.divider-lane {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-  height: 10px;
-}
-
+/* ---- Road down the right edge (Home): a gutter keeps content clear of it ---- */
 .roadstrip {
+  display: none;
   pointer-events: none;
 }
 .roadstrip-lane {
@@ -374,6 +335,7 @@
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: var(--ro-road);
+  box-shadow: 0 0 0 2px var(--line-strong);
 }
 .roadstrip-line {
   position: absolute;
@@ -384,66 +346,34 @@
   top: 0;
   bottom: -48px;
 }
-.roadstrip-mark {
-  position: absolute;
-  opacity: 0.45;
-  transition: opacity var(--motion-base);
-}
-.roadstrip-mark.is-passed {
-  opacity: 1;
-}
-.roadstrip-cone {
+.roadstrip-car {
   position: absolute;
   top: 0;
-  left: 0;
-  z-index: 2;
+  left: 50%;
+  width: 22px;
+  height: 40px;
+  margin-left: -11px;
   will-change: transform;
 }
-.roadstrip:not(.is-horizontal) {
-  position: fixed;
-  z-index: 1;
-  top: calc(var(--header-h) + 12px);
-  bottom: 12px;
-  left: max(8px, calc((100vw - var(--content-max)) / 2 - 8px));
-  width: 40px;
-  display: none;
+.roadstrip-car.is-parked {
+  transform: translateY(24px);
 }
 @media (min-width: 900px) {
-  .roadstrip:not(.is-horizontal) {
+  .roadstrip {
     display: block;
+    position: fixed;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    right: 8px;
+    width: 40px;
   }
-  .roadstrip:not(.is-horizontal) .roadstrip-cone {
-    left: 50%;
-    margin-left: -12px;
+  .home {
+    padding-right: calc(var(--gutter) + 56px);
   }
-  .roadstrip:not(.is-horizontal) .roadstrip-mark {
-    left: 100%;
-    margin-left: 4px;
+  body.has-road .footer {
+    padding-right: calc(var(--gutter) + 56px);
   }
-}
-.roadstrip.is-horizontal {
-  position: sticky;
-  top: var(--header-h);
-  z-index: 5;
-  height: 26px;
-  margin: 0 calc(-1 * var(--gutter)) var(--space-3);
-}
-.roadstrip.is-horizontal .roadstrip-lane {
-  border-radius: 0;
-}
-.roadstrip.is-horizontal .roadstrip-line {
-  inset: 50% -48px auto 0;
-  width: auto;
-  height: 3px;
-  margin: -1.5px 0 0;
-  background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.8) 0 24px, transparent 24px 48px);
-}
-.roadstrip.is-horizontal .roadstrip-cone {
-  top: 1px;
-}
-.roadstrip.is-horizontal .roadstrip-mark {
-  top: 2px;
-  transform: translateX(-50%);
 }
 
 .journey-cards {
